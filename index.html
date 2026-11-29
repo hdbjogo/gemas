@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Gemas</title>
+<meta name="description" content="Junte 3 ou mais pedras iguais. Sequências maiores e cascatas valem mais. Funciona offline.">
+<meta name="theme-color" content="#140f30">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gemas">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d0a20; --bg-top: #2a1c62; --ink: #f4f2ff; --muted: #a59fcb;
+  --panel: rgba(255, 255, 255, .07); --panel-press: rgba(255, 255, 255, .14); --line: rgba(255, 255, 255, .1);
+  --accent: #ffcd3c; --accent-2: #ff7b3a; --accent-ink: #2b1800; --danger: #ff5a6e;
+  --sheet: #221a52; --sheet-2: #161038;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg) radial-gradient(120% 70% at 50% 0%, var(--bg-top) 0%, var(--bg) 70%) no-repeat;
+  color: var(--ink);
+  font: 16px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-user-select: none; user-select: none; touch-action: manipulation; overscroll-behavior: none; overflow: hidden;
+}
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+
+.app {
+  --b: min(calc(100vw - 20px), calc(100dvh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 600px);
+  height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 12px);
+}
+.row { width: var(--b); min-width: 280px; display: flex; align-items: center; gap: 10px; }
+
+.top { justify-content: space-between; }
+.icon { width: 44px; height: 44px; flex: none; border-radius: 14px; background: var(--panel); display: grid; place-items: center; }
+.icon:active { background: var(--panel-press); }
+.icon svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.score { text-align: center; }
+.score .label { display: block; font-size: 11px; letter-spacing: .14em; color: var(--muted); font-weight: 600; }
+.score .value { display: block; font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+
+.status { font-size: 14px; }
+.status .name { font-weight: 700; white-space: nowrap; min-width: 62px; }
+.status .side { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 62px; text-align: right; }
+.bar { flex: 1; height: 10px; border-radius: 99px; background: var(--panel); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .35s ease; }
+.status.low .side { color: var(--danger); font-weight: 700; }
+.status.low .bar i { background: var(--danger); }
+
+.board {
+  width: var(--b); height: var(--b); min-width: 280px; min-height: 280px; border-radius: 16px;
+  background: rgba(6, 4, 20, .55); box-shadow: inset 0 0 0 1px var(--line), 0 12px 40px rgba(0, 0, 0, .45);
+}
+.board canvas { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 16px; }
+
+.bottom { justify-content: space-between; color: var(--muted); font-size: 14px; }
+.bottom span { font-variant-numeric: tabular-nums; }
+
+/* telas por cima (menu / fim de jogo) */
+.overlay {
+  position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(8, 6, 22, .72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.sheet {
+  width: min(380px, 100%); max-height: 100%; overflow-y: auto; text-align: center; padding: 26px 20px 20px;
+  border-radius: 24px; background: linear-gradient(180deg, var(--sheet), var(--sheet-2));
+  box-shadow: inset 0 0 0 1px var(--line), 0 20px 60px rgba(0, 0, 0, .5);
+}
+.sheet .logo { width: 76px; height: 76px; border-radius: 20px; display: block; margin: 0 auto 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .4); }
+.sheet h1 { margin: 0 0 4px; font-size: 34px; letter-spacing: .02em; }
+.sheet h2 { margin: 0 0 6px; font-size: 26px; }
+.sheet .sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+.sheet .stack { display: flex; flex-direction: column; gap: 10px; }
+.primary { background: linear-gradient(180deg, var(--accent), #ffb21f); color: var(--accent-ink); font-weight: 800; padding: 14px; border-radius: 16px; font-size: 17px; }
+.primary:active, .mode:active, .ghost:active { filter: brightness(.9); }
+.mode { background: var(--panel); border-radius: 16px; padding: 12px 14px; text-align: left; display: flex; align-items: center; gap: 12px; }
+.mode .em { font-size: 26px; width: 34px; text-align: center; }
+.mode b { display: block; font-size: 16px; }
+.mode small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.ghost { background: var(--panel); border-radius: 16px; padding: 12px; font-weight: 600; }
+.records { display: flex; gap: 10px; margin-top: 14px; }
+.records div { flex: 1; background: var(--panel); border-radius: 14px; padding: 8px; }
+.records small { display: block; color: var(--muted); font-size: 12px; }
+.records b { font-variant-numeric: tabular-nums; }
+.howto { margin-top: 14px; text-align: left; font-size: 14px; color: #d8d4f2; background: var(--panel); border-radius: 14px; padding: 10px 14px; }
+.howto summary { cursor: pointer; font-weight: 700; color: var(--ink); }
+.howto ul { margin: 8px 0 2px; padding-left: 18px; }
+.howto li { margin: 5px 0; }
+.toggle { margin-top: 12px; color: var(--muted); font-size: 14px; display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 10px; }
+.big { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.record-new { color: var(--accent); font-weight: 800; margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="row top">
+    <button class="icon" id="btnMenu" aria-label="Menu">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div class="score"><span class="label">PONTOS</span><span class="value" id="score">0</span></div>
+    <button class="icon" id="btnHint" aria-label="Dica">
+      <svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>
+    </button>
+  </header>
+
+  <div class="row status" id="status">
+    <span class="name" id="statusName">Nível 1</span>
+    <div class="bar"><i id="barFill"></i></div>
+    <span class="side" id="statusSide"></span>
+  </div>
+
+  <div class="board" id="boardWrap"><canvas id="board" aria-label="Tabuleiro de pedras"></canvas></div>
+
+  <footer class="row bottom">
+    <span id="bestInfo">Recorde 0</span>
+    <span id="movesInfo">Jogadas 0</span>
+  </footer>
+</div>
+
+<div class="overlay" id="menu" hidden>
+  <div class="sheet">
+    <img class="logo" src="icon-192.png" alt="">
+    <h1>Gemas</h1>
+    <p class="sub">Junte 3 ou mais pedras iguais</p>
+    <div class="stack">
+      <button class="primary" id="btnResume">Continuar</button>
+      <button class="mode" id="btnClassic"><span class="em">💎</span><span><b>Clássico</b><small>Suba de nível, sem limite de jogadas</small></span></button>
+      <button class="mode" id="btnTimed"><span class="em">⏱️</span><span><b>Contra o tempo</b><small>90 segundos para fazer o máximo</small></span></button>
+    </div>
+    <div class="records">
+      <div><small>Recorde clássico</small><b id="recClassic">0</b></div>
+      <div><small>Recorde no tempo</small><b id="recTimed">0</b></div>
+    </div>
+    <details class="howto">
+      <summary>Como jogar</summary>
+      <ul>
+        <li>Arraste uma pedra (ou toque em duas vizinhas) para trocá-las de lugar e formar 3 ou mais iguais em linha.</li>
+        <li><b>4 em linha</b> cria uma pedra-raio, que limpa a linha (ou coluna) inteira.</li>
+        <li><b>Formato L ou T</b> cria uma pedra-bomba, que explode em volta.</li>
+        <li><b>5 em linha</b> cria a estrela: troque-a com qualquer pedra para sumir com todas daquela cor.</li>
+        <li>Troque duas especiais entre si para um efeito ainda maior.</li>
+        <li>Sequências maiores valem mais, e cada cascata multiplica os pontos (x2, x3…).</li>
+      </ul>
+    </details>
+    <button class="toggle" id="btnSound"></button>
+  </div>
+</div>
+
+<div class="overlay" id="over" hidden>
+  <div class="sheet">
+    <h2>Tempo esgotado!</h2>
+    <p class="sub">Sua pontuação</p>
+    <div class="big" id="overScore">0</div>
+    <div class="record-new" id="overRecord"></div>
+    <div class="stack">
+      <button class="primary" id="btnAgain">Jogar de novo</button>
+      <button class="ghost" id="btnOverMenu">Menu</button>
+    </div>
+  </div>
+</div>
+
+<script src="game-core.js"></script>
+<script src="app.js"></script>
+<script>
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
