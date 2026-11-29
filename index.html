@@ -16,10 +16,23 @@
 <style>
 :root {
   color-scheme: dark;
-  --bg: #0d0a20; --bg-top: #2a1c62; --ink: #f4f2ff; --muted: #a59fcb;
+  --bg: #0d0a20; --bg-top: #2a1c62; --ink: #f4f2ff; --ink-soft: #d8d4f2; --muted: #a59fcb;
   --panel: rgba(255, 255, 255, .07); --panel-press: rgba(255, 255, 255, .14); --line: rgba(255, 255, 255, .1);
   --accent: #ffcd3c; --accent-2: #ff7b3a; --accent-ink: #2b1800; --danger: #ff5a6e;
   --sheet: #221a52; --sheet-2: #161038;
+  --board-bg: rgba(6, 4, 20, .55); --cell-a: rgba(255, 255, 255, .075); --cell-b: rgba(255, 255, 255, .035);
+}
+/* temas: só trocam as cores do fundo, do tabuleiro e dos painéis */
+:root[data-theme="oceano"] { --bg: #03121c; --bg-top: #0b4f6c; --muted: #8fb3c4; --sheet: #0f3a52; --sheet-2: #072433; --board-bg: rgba(0, 12, 22, .55); }
+:root[data-theme="floresta"] { --bg: #06120b; --bg-top: #1d5236; --muted: #93b8a2; --sheet: #173f2b; --sheet-2: #0a2216; --board-bg: rgba(0, 14, 6, .55); }
+:root[data-theme="por-do-sol"] { --bg: #180710; --bg-top: #7c2b3b; --muted: #cf9faa; --sheet: #4a1a2b; --sheet-2: #280d18; --board-bg: rgba(20, 2, 10, .55); }
+:root[data-theme="grafite"] { --bg: #0e0f11; --bg-top: #30333b; --muted: #9da1ab; --sheet: #26282e; --sheet-2: #17181c; --board-bg: rgba(0, 0, 0, .45); }
+:root[data-theme="claro"] {
+  color-scheme: light;
+  --bg: #e4e0f3; --bg-top: #ffffff; --ink: #1d1838; --ink-soft: #3e3862; --muted: #6b6590;
+  --panel: rgba(40, 30, 100, .07); --panel-press: rgba(40, 30, 100, .14); --line: rgba(40, 30, 100, .12);
+  --accent-ink: #2b1800; --danger: #e0334a; --sheet: #ffffff; --sheet-2: #f1eefb;
+  --board-bg: rgba(255, 255, 255, .6); --cell-a: rgba(60, 45, 140, .08); --cell-b: rgba(60, 45, 140, .03);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
@@ -57,7 +70,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 
 .board {
   width: var(--b); height: var(--b); min-width: 280px; min-height: 280px; border-radius: 16px;
-  background: rgba(6, 4, 20, .55); box-shadow: inset 0 0 0 1px var(--line), 0 12px 40px rgba(0, 0, 0, .45);
+  background: var(--board-bg); box-shadow: inset 0 0 0 1px var(--line), 0 12px 40px rgba(0, 0, 0, .35);
 }
 .board canvas { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 16px; }
 
@@ -90,11 +103,19 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .records div { flex: 1; background: var(--panel); border-radius: 14px; padding: 8px; }
 .records small { display: block; color: var(--muted); font-size: 12px; }
 .records b { font-variant-numeric: tabular-nums; }
-.howto { margin-top: 14px; text-align: left; font-size: 14px; color: #d8d4f2; background: var(--panel); border-radius: 14px; padding: 10px 14px; }
+.howto { margin-top: 14px; text-align: left; font-size: 14px; color: var(--ink-soft); background: var(--panel); border-radius: 14px; padding: 10px 14px; }
 .howto summary { cursor: pointer; font-weight: 700; color: var(--ink); }
 .howto ul { margin: 8px 0 2px; padding-left: 18px; }
 .howto li { margin: 5px 0; }
 .toggle { margin-top: 12px; color: var(--muted); font-size: 14px; display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 10px; }
+.look { margin-top: 14px; background: var(--panel); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.look-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; font-weight: 600; }
+.swatches { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--accent); }
+.seg { display: flex; background: var(--panel); border-radius: 11px; padding: 3px; }
+.seg button { padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .big { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0; }
 .record-new { color: var(--accent); font-weight: 800; margin-bottom: 14px; }
 </style>
@@ -138,6 +159,12 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
     <div class="records">
       <div><small>Recorde clássico</small><b id="recClassic">0</b></div>
       <div><small>Recorde no tempo</small><b id="recTimed">0</b></div>
+    </div>
+    <div class="look">
+      <div class="look-row"><span>Tema</span><div class="swatches" id="themes"></div></div>
+      <div class="look-row"><span>Pedras</span>
+        <div class="seg" id="gemStyle"><button data-v="acrylic">Acrílico</button><button data-v="vector">Lapidadas</button></div>
+      </div>
     </div>
     <details class="howto">
       <summary>Como jogar</summary>

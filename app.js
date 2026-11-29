@@ -34,6 +34,25 @@
   const rgba = (h, a) => `rgba(${hexRgb(h)},${a})`;
   const gemColor = (t) => (t >= 0 ? GEMS[t].color : "#ffffff");
 
+  // ---------- aparência: tema (cores) e estilo das pedras ----------
+  const THEMES = [
+    { id: "noite", name: "Noite", top: "#2a1c62", bg: "#0d0a20", meta: "#140f30" },
+    { id: "oceano", name: "Oceano", top: "#0b4f6c", bg: "#03121c", meta: "#062433" },
+    { id: "floresta", name: "Floresta", top: "#1d5236", bg: "#06120b", meta: "#0c2a1a" },
+    { id: "por-do-sol", name: "Pôr do sol", top: "#7c2b3b", bg: "#180710", meta: "#3a1220" },
+    { id: "grafite", name: "Grafite", top: "#30333b", bg: "#0e0f11", meta: "#1a1b1f" },
+    { id: "claro", name: "Claro", top: "#ffffff", bg: "#e4e0f3", meta: "#f3f1fb" },
+  ];
+  const look = (() => {
+    let v = {};
+    try { v = JSON.parse(localStorage.getItem("gemas-look")) || {}; } catch {}
+    return {
+      theme: THEMES.some((t) => t.id === v.theme) ? v.theme : "noite",
+      gems: v.gems === "vector" ? "vector" : "acrylic",
+    };
+  })();
+  let cellA = "", cellB = "";
+
   // ---------- canvas ----------
   const canvas = $("#board"), ctx = canvas.getContext("2d");
   let W = 0, cell = 0, dpr = 1, sprites = [], SP = 0;
@@ -91,21 +110,37 @@
     g.restore();
   }
 
+  // pedras de acrílico renderizadas no Blender (blender/gems.py). A imagem cobre 3,5 raios,
+  // a mesma proporção do sprite vetorial (raio 0,4 casa num quadro de 1,4 casa).
+  const acrylicImgs = GEMS.map((_, i) => {
+    const im = new Image();
+    im.onload = () => { if (look.gems === "acrylic" && acrylicReady()) buildSprites(); };
+    im.src = `gems/acrylic-${i}.png`;
+    return im;
+  });
+  const acrylicReady = () => acrylicImgs.every((im) => im.complete && im.naturalWidth);
+
   function buildSprites() {
+    if (!cell) return;
     SP = Math.ceil(cell * 1.4);
     const R = cell * .4;
-    sprites = GEMS.map((gm) => {
+    const useImg = look.gems === "acrylic" && acrylicReady();
+    sprites = GEMS.map((gm, i) => {
       const cv = document.createElement("canvas");
       cv.width = cv.height = SP;
       const g = cv.getContext("2d");
       g.translate(SP / 2, SP / 2);
-      drawFaceted(g, SHAPES[gm.shape], R, gm.color);
+      if (useImg) {
+        g.shadowColor = "rgba(0,0,0,.45)"; g.shadowBlur = R * .25; g.shadowOffsetY = R * .16;
+        g.imageSmoothingQuality = "high";
+        g.drawImage(acrylicImgs[i], -SP / 2, -SP / 2, SP, SP);
+      } else drawFaceted(g, SHAPES[gm.shape], R, gm.color);
       return cv;
     });
   }
 
   // ---------- estado ----------
-  const SAVE = "gemas-save", BEST = "gemas-best", SOUND = "gemas-sound";
+  const SAVE = "gemas-save", BEST = "gemas-best", SOUND = "gemas-sound", LOOK = "gemas-look";
   const TIMED_SECONDS = 90;
   const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? def; } catch { return def; } };
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -343,7 +378,7 @@
   // ---------- desenho ----------
   function drawBoard() {
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-      ctx.fillStyle = (r + c) % 2 ? "rgba(255,255,255,.035)" : "rgba(255,255,255,.075)";
+      ctx.fillStyle = (r + c) % 2 ? cellB : cellA;
       ctx.fillRect(c * cell, r * cell, cell, cell);
     }
   }
@@ -703,6 +738,32 @@
   }
   let menuPending = false;
   function requestMenu() { if (busy) menuPending = true; else openMenu(); }
+  function applyLook() {
+    const root = document.documentElement;
+    if (look.theme === "noite") delete root.dataset.theme; else root.dataset.theme = look.theme;
+    const th = THEMES.find((t) => t.id === look.theme);
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", th.meta);
+    const cs = getComputedStyle(root);
+    cellA = cs.getPropertyValue("--cell-a").trim();
+    cellB = cs.getPropertyValue("--cell-b").trim();
+    for (const b of document.querySelectorAll("#themes .swatch")) b.setAttribute("aria-pressed", String(b.dataset.v === look.theme));
+    for (const b of document.querySelectorAll("#gemStyle button")) b.setAttribute("aria-pressed", String(b.dataset.v === look.gems));
+    buildSprites();
+  }
+  for (const th of THEMES) {
+    const b = document.createElement("button");
+    b.className = "swatch";
+    b.dataset.v = th.id;
+    b.title = th.name;
+    b.setAttribute("aria-label", `Tema ${th.name}`);
+    b.style.background = `linear-gradient(160deg, ${th.top}, ${th.bg})`;
+    b.addEventListener("click", () => { look.theme = th.id; store(LOOK, look); applyLook(); sfx.select(); });
+    $("#themes").appendChild(b);
+  }
+  for (const b of document.querySelectorAll("#gemStyle button")) {
+    b.addEventListener("click", () => { look.gems = b.dataset.v; store(LOOK, look); applyLook(); sfx.select(); });
+  }
+
   function openMenu() { menuPending = false; updateMenu(); $("#menu").hidden = false; paused = true; drag = null; }
   function closeMenu() { $("#menu").hidden = true; paused = false; idle = 0; }
 
@@ -748,6 +809,7 @@
   // ---------- início ----------
   new ResizeObserver(resize).observe(canvas);
   resize();
+  applyLook();
 
   const saved = load(SAVE, null);
   const savedGrid = saved && C.deserialize(saved.grid);

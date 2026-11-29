@@ -1,8 +1,9 @@
 // Offline: guarda os arquivos do app. Abre do cache na hora e atualiza por trás quando há internet
 // (a versão nova aparece na próxima vez que abrir). Mude CACHE ao trocar a lista de arquivos.
-const CACHE = "gemas-v1";
+const CACHE = "gemas-v2";
 const FILES = ["./", "index.html", "app.js", "game-core.js", "manifest.webmanifest",
-               "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
+               "icon-192.png", "icon-512.png", "apple-touch-icon.png",
+               ...[0, 1, 2, 3, 4, 5, 6].map((i) => `gems/acrylic-${i}.png`)];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
