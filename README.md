@@ -9,7 +9,9 @@ Jogo de juntar pedras (estilo "combine 3") em web app (PWA): instala no iPhone p
 - 7 temas de cor: Noite, Oceano, Floresta, Pôr do sol, Grafite, Claro e Doce (no menu, em "Tema")
 - Sequências maiores valem mais (3 → 50, 4 → 120, 5 → 250…) e cada cascata multiplica os pontos (x2, x3…)
 - Pedras especiais: **4 em linha** → raio (limpa linha/coluna), **L ou T** → bomba (explode em volta), **5 em linha** → estrela (some com uma cor inteira); trocar duas especiais entre si combina os efeitos
-- Dois modos: **Clássico** (níveis, sem limite de jogadas; a partir do nível 6 entra a 7ª cor) e **Contra o tempo** (90 s)
+- Três modos: **Clássico** (níveis, sem limite de jogadas; a partir do nível 6 entra a 7ª cor), **Contra o tempo** (90 s) e **Deusa da Sorte** (as pedras novas tendem a fechar sequências sozinhas, então cascatas e combos se encadeiam com facilidade; sempre 6 cores e dica mais cedo)
+- Dá para **jogar durante as cascatas**: trocar pedras paradas enquanto a cascata roda é uma **jogada turbo** (×2, ×3… até ×5), com letreiro dourado
+- **Sequência**: jogadas que pontuam uma atrás da outra (até 5 s entre elas) multiplicam os pontos (×1,25 … ×3); demorar ou errar a troca zera
 - Dica (e dica automática quando fica parado), embaralha sozinho quando não há jogadas, sons sintetizados, vibração (Android)
 - Recordes por modo e jogo salvo automaticamente
 

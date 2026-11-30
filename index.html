@@ -88,6 +88,9 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 
 .bottom { justify-content: space-between; color: var(--muted); font-size: 14px; }
 .bottom span { font-variant-numeric: tabular-nums; }
+#streakInfo { font-weight: 800; color: var(--accent); opacity: 0; transform: scale(.8); transition: opacity .25s, transform .25s; }
+#streakInfo.on { opacity: 1; transform: scale(1); animation: streakPulse 1s ease-in-out infinite; }
+@keyframes streakPulse { 50% { transform: scale(1.08); } }
 
 /* telas por cima (menu / fim de jogo) */
 .overlay {
@@ -155,6 +158,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 
   <footer class="row bottom">
     <span id="bestInfo">Recorde 0</span>
+    <span id="streakInfo"></span>
     <span id="movesInfo">Jogadas 0</span>
   </footer>
 </div>
@@ -168,10 +172,12 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
       <button class="primary" id="btnResume">Continuar</button>
       <button class="mode" id="btnClassic"><span class="em">💎</span><span><b>Clássico</b><small>Suba de nível, sem limite de jogadas</small></span></button>
       <button class="mode" id="btnTimed"><span class="em">⏱️</span><span><b>Contra o tempo</b><small>90 segundos para fazer o máximo</small></span></button>
+      <button class="mode" id="btnLucky"><span class="em">🍀</span><span><b>Deusa da Sorte</b><small>As pedras ajudam: cascatas e combos saem com facilidade</small></span></button>
     </div>
     <div class="records">
-      <div><small>Recorde clássico</small><b id="recClassic">0</b></div>
-      <div><small>Recorde no tempo</small><b id="recTimed">0</b></div>
+      <div><small>🏆 Clássico</small><b id="recClassic">0</b></div>
+      <div><small>🏆 No tempo</small><b id="recTimed">0</b></div>
+      <div><small>🏆 Deusa da Sorte</small><b id="recLucky">0</b></div>
     </div>
     <div class="look">
       <div class="look-row"><span>Tema</span><div class="swatches" id="themes"></div></div>
@@ -188,6 +194,9 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
         <li><b>5 em linha</b> cria a estrela: troque-a com qualquer pedra para sumir com todas daquela cor.</li>
         <li>Troque duas especiais entre si para um efeito ainda maior.</li>
         <li>Sequências maiores valem mais, e cada cascata multiplica os pontos (x2, x3…).</li>
+        <li><b>Jogue durante as cascatas</b>: trocar pedras paradas enquanto a cascata roda é uma <b>jogada turbo</b> (×2, ×3… até ×5 nas sequências dela).</li>
+        <li><b>Sequência</b>: jogadas que pontuam uma atrás da outra (até 5 s entre elas) aumentam os pontos (×1,25, ×1,5… até ×3). Demorar ou errar a troca zera.</li>
+        <li><b>Deusa da Sorte</b>: as pedras novas têm sorte e tendem a fechar sequências sozinhas, então os combos se encadeiam com facilidade.</li>
       </ul>
     </details>
     <button class="toggle" id="btnSound"></button>

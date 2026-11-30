@@ -152,10 +152,19 @@
   const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? def : v; } catch { return def; } };
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-  let best = Object.assign({ classic: 0, timed: 0 }, load(BEST, {}));
+  let best = Object.assign({ classic: 0, timed: 0, lucky: 0 }, load(BEST, {}));
   let state = null;          // { mode, score, level, moves, timeLeft, started, over }
   let grid = null;
-  let busy = false, paused = true;
+  let paused = true;
+  // motor de cascatas: roda sozinho; dá para trocar pedras paradas enquanto ele trabalha ("jogada turbo")
+  let engineRunning = false, swapping = 0, locked = false, turbo = 0, enginePrefer = null;
+  const pendingCombos = [];
+  const isBusy = () => engineRunning || locked || swapping > 0;
+  // sequência: jogadas que pontuam uma atrás da outra (até 5 s entre elas) aumentam os pontos dos combos
+  const STREAK_WINDOW = 5000;
+  let streak = 0, lastEngineEnd = 0;
+  const streakMult = () => Math.min(3, 1 + .25 * streak);
+  const streakAlive = () => streak > 0 && (engineRunning || swapping > 0 || performance.now() - lastEngineEnd < STREAK_WINDOW);
   let selected = null, hint = null, idle = 0, drag = null;
   let dying = [], particles = [], effects = [], texts = [], banner = null, shakeUntil = 0;
   let shownScore = 0, recordBeaten = false;
@@ -191,7 +200,12 @@
   }
 
   const nTypes = () => (state.mode === "classic" && state.level >= 6 ? 7 : 6);
-  const levelGoal = (lv) => { let t = 0; for (let i = 1; i <= lv; i++) t += 800 + 500 * i; return t; };
+  // modo Deusa da Sorte ("lucky"): níveis como o Clássico, mas os pontos vêm ~6x mais fácil → metas 5x maiores
+  const levelGoal = (lv) => { let t = 0; for (let i = 1; i <= lv; i++) t += 800 + 500 * i; return state && state.mode === "lucky" ? t * 5 : t; };
+  const hasLevels = () => state.mode !== "timed";
+  // sorte das pedras novas: forte na 1ª cascata e menor a cada nível (as cascatas terminam sozinhas)
+  const LUCK = 0.45;
+  const luckFor = (combo) => (state.mode !== "lucky" || combo >= 7 ? 0 : LUCK * Math.pow(0.72, combo - 1));
   const canPlay = () => !paused && !state.over && !(state.mode === "timed" && state.timeLeft <= 0);
 
   function syncPositions() {
@@ -202,7 +216,7 @@
   }
 
   function save() {
-    if (!state || !grid || busy) return;
+    if (!state || !grid || isBusy()) return;
     store(SAVE, { ...state, grid: C.serialize(grid) });
   }
 
@@ -259,13 +273,14 @@
         }
         phys.setHome(m.gem, m.to, m.c);
       }
-      return waitSettled().then(() => sfx.land());
+      for (const m of moves) m.gem.moving = true;
+      return waitSettled().then(() => { for (const m of moves) m.gem.moving = false; sfx.land(); });
     }
     return Promise.all(moves.map((m) => {
-      m.gem.x = m.c; m.gem.y = m.from; m.gem.sc = 1; m.gem.a = 1; m.gem.falling = true;
+      m.gem.x = m.c; m.gem.y = m.from; m.gem.sc = 1; m.gem.a = 1; m.gem.falling = true; m.gem.moving = true;
       const d = m.to - m.from;
       return tween(110 * Math.sqrt(d) + 90, (p) => { m.gem.y = m.from + d * p; }, fallEase, stagger ? m.c * stagger + (N - m.to) * stagger * .6 : 0)
-        .then(() => { m.gem.falling = false; jiggle(m.gem, Math.min(.3, .12 + d * .025)); });
+        .then(() => { m.gem.falling = false; m.gem.moving = false; jiggle(m.gem, Math.min(.3, .12 + d * .025)); });
     })).then(() => sfx.land());
   }
 
@@ -273,19 +288,27 @@
 
   async function playClear(plan, combo) {
     const now = performance.now();
-    const total = (plan.base + plan.bonus) * combo;
-    addScore(total);
-
-    // textos de pontos
+    // multiplicador turbo: o maior bônus entre as pedras do grupo (jogadas feitas durante cascatas)
+    const multOf = (cells) => Math.max(1, ...cells.map(([r, c]) => (grid[r][c] && grid[r][c].bonus) || 1));
+    let total = 0, bestMult = 1;
+    const sm = streakMult();
     for (const gr of plan.groups) {
+      const mult = multOf(gr.cells);
+      bestMult = Math.max(bestMult, mult);
+      const pts = Math.round(gr.pts * combo * mult * sm);
+      total += pts;
       const cx = gr.cells.reduce((s, [, c]) => s + c, 0) / gr.cells.length;
       const cy = gr.cells.reduce((s, [r]) => s + r, 0) / gr.cells.length;
-      floatText(`+${gr.pts * combo}`, cx, cy, gemColor(gr.t), gr.cells.length >= 4 ? 1.25 : 1);
+      if (mult > 1) floatText(`TURBO ×${mult}  +${fmt(pts)}`, cx, cy, "#ffd54a", 1.25, true);
+      else floatText(`+${pts}`, cx, cy, gemColor(gr.t), gr.cells.length >= 4 ? 1.25 : 1);
     }
     if (plan.bonus) {
-      const e = plan.effects[0];
-      floatText(`+${plan.bonus * combo}`, e ? e.c : 3.5, e ? e.r : 3.5, "#ffffff", 1.35);
+      const e = plan.effects[0], m = plan.groups.length ? bestMult : multOf([...plan.clear.values()]);
+      const bp = Math.round(plan.bonus * combo * m * sm);
+      total += bp;
+      floatText(m > 1 ? `TURBO ×${m}  +${fmt(bp)}` : `+${fmt(bp)}`, e ? e.c : 3.5, e ? e.r : 3.5, m > 1 ? "#ffd54a" : "#ffffff", 1.35, m > 1);
     }
+    addScore(total);
     if (combo >= 2) {
       showBanner(combo < COMBO_TEXT.length ? COMBO_TEXT[combo] : `Lendário! x${combo}`);
     }
@@ -350,49 +373,87 @@
     dying = [];
   }
 
-  async function resolve(plan, prefer) {
+  // pedra parada: não está caindo, sumindo nem sendo trocada (só essas podem ser trocadas)
+  function stable(g) {
+    if (!g || g.moving || dying.includes(g)) return false;
+    const b = phys && phys.get(g);
+    if (b && (b.held || Math.abs(b.cx - b.hx) > .2 || Math.abs(b.cy - b.hy) > .2)) return false;
+    return true;
+  }
+  const idleSwaps = async () => { while (swapping > 0) await sleep(16); };
+
+  // motor: limpa sequências e faz cair até o tabuleiro parar. Trocas feitas no meio entram na mesma corrente.
+  async function runEngine(prefer) {
+    if (engineRunning) { enginePrefer = prefer; return; }
+    engineRunning = true;
     let combo = 0;
     for (;;) {
+      await idleSwaps();
+      let plan = null;
+      while (!plan && pendingCombos.length) {
+        const pc = pendingCombos.shift();
+        if (grid[pc.b[0]][pc.b[1]] === pc.A && grid[pc.a[0]][pc.a[1]] === pc.B) plan = C.planCombo(grid, pc.a, pc.b);
+      }
       if (!plan) {
         const groups = C.findGroups(grid);
         if (!groups.length) break;
-        plan = C.planMatches(grid, groups, prefer);
+        plan = C.planMatches(grid, groups, enginePrefer || prefer);
       }
+      enginePrefer = null; prefer = [];
       combo++;
       await playClear(plan, combo);
-      plan = null; prefer = [];
-      await playFall(C.gravity(grid, nTypes()));
+      await idleSwaps();
+      await playFall(C.gravity(grid, nTypes(), luckFor(combo)));
     }
-    return combo;
+    engineRunning = false;
+    turbo = 0;
+    if (combo > 0) { streak = Math.min(streak + 1, 8); lastEngineEnd = performance.now(); }
+    for (const row of grid) for (const g of row) if (g) g.bonus = 0;
+    await afterTurn();
+    checkTimeUp();
   }
 
   async function trySwap(a, b) {
-    if (busy || !canPlay()) return;
+    if (locked || !canPlay()) return;
     if (!C.inside(b[0], b[1])) return;
-    busy = true; hint = null; idle = 0; selected = null;
-    if (state.mode === "timed") state.started = true;
     const A = grid[a[0]][a[1]], B = grid[b[0]][b[1]];
-    const ok = C.validSwap(grid, a, b);
+    if (!stable(A) || !stable(B)) return;
+    hint = null; idle = 0; selected = null;
+    if (state.mode === "timed") state.started = true;
+    const during = engineRunning;
+    if (!engineRunning && !streakAlive()) streak = 0;
+    A.moving = B.moving = true;
+    swapping++;
     sfx.swap();
     await animSwap(A, B, a, b);
+    const ok = grid[a[0]][a[1]] === A && grid[b[0]][b[1]] === B && C.validSwap(grid, a, b);
     if (!ok) {
       sfx.bad(); buzz(8);
+      streak = 0;
       await animSwap(A, B, a, b, true);
       jiggle(A, .25); jiggle(B, .25);
       setMood(A, "oops", 900); setMood(B, "oops", 900);
-      busy = false;
+      A.moving = B.moving = false;
+      swapping--;
       return;
     }
     C.swap(grid, a, b);
     state.moves++;
-    await resolve(C.isCombo(A, B) ? C.planCombo(grid, a, b) : null, [b, a]);
-    await afterTurn();
-    busy = false;
-    checkTimeUp();
+    if (during || engineRunning) {
+      // jogada turbo: feita durante uma cascata → multiplicador crescente nas sequências dela
+      turbo = Math.min(turbo + 1, 4);
+      A.bonus = B.bonus = 1 + turbo;
+      sfx.turbo(turbo); buzz(15);
+      floatText("TURBO!", b[1], b[0], "#ffd54a", 1.2, true);
+    }
+    if (C.isCombo(A, B)) pendingCombos.push({ a, b, A, B });
+    A.moving = B.moving = false;
+    swapping--;
+    runEngine([b, a]);
   }
 
   async function afterTurn() {
-    if (state.mode === "classic") {
+    if (hasLevels()) {
       let up = false;
       while (state.score >= levelGoal(state.level)) { state.level++; up = true; }
       if (up) {
@@ -402,8 +463,10 @@
     }
     if (!C.findMove(grid)) {
       showBanner("Sem jogadas! Embaralhando…", "#ffffff");
+      locked = true;
       await sleep(800);
       await doShuffle();
+      locked = false;
     }
     save();
   }
@@ -427,7 +490,7 @@
   }
 
   function checkTimeUp() {
-    if (state.mode !== "timed" || state.over || state.timeLeft > 0 || busy) return;
+    if (state.mode !== "timed" || state.over || state.timeLeft > 0 || isBusy()) return;
     state.over = true;
     save();
     sfx.over();
@@ -444,8 +507,19 @@
                        life: 0, max: .45 + Math.random() * .35, color, size: .05 + Math.random() * .06, rot: Math.random() * 3 });
     }
   }
-  function floatText(text, c, r, color, size = 1) {
-    texts.push({ text, x: c + .5, y: r + .5, color, size, t0: performance.now(), dur: 900 });
+  function floatText(text, c, r, color, size = 1, turbo = false) {
+    const now = performance.now();
+    let y = r + .5;
+    if (turbo) {
+      // letreiros turbo próximos não se sobrepõem: o novo sobe acima dos que ainda estão aparecendo
+      for (let k = 0; k < 6; k++) {
+        const near = texts.find((t) => t.turbo && now - t.t0 < 700 && Math.abs(t.y - y) < .75);
+        if (!near) break;
+        y = near.y - .8;
+      }
+      y = Math.max(.6, y);
+    }
+    texts.push({ text, x: c + .5, y, color, size, turbo, t0: now, dur: turbo ? 1400 : 900 });
   }
   function showBanner(text, color = "#ffffff") { banner = { text, color, t0: performance.now(), dur: 1200 }; }
   function shake() { shakeUntil = performance.now() + 260; }
@@ -689,12 +763,39 @@
     ctx.restore();
   }
 
+  // letreiro da jogada turbo: maior, dourado com brilho, pulsando e balançando
+  function drawTurboText(t, p, now) {
+    ctx.save();
+    ctx.globalAlpha = p < .7 ? 1 : 1 - (p - .7) / .3;
+    const pop = p < .12 ? .5 + (p / .12) * .75 : p < .22 ? 1.25 - ((p - .12) / .1) * .25 : 1 + .05 * Math.sin(now / 70);
+    let size = cell * .5 * t.size;
+    ctx.font = `900 ${size}px system-ui, -apple-system, sans-serif`;
+    let w = ctx.measureText(t.text).width;
+    if (w > W * .85) { size *= (W * .85) / w; ctx.font = `900 ${size}px system-ui, -apple-system, sans-serif`; w = W * .85; }
+    // sempre inteiro dentro do tabuleiro, mesmo no tamanho máximo do pulo
+    const half = (w / 2) * 1.25 + cell * .1;
+    const x = Math.min(Math.max(t.x * cell, half), W - half), y = (t.y - p * .7) * cell;
+    ctx.translate(x, y);
+    ctx.rotate(Math.sin(now / 110 + t.t0) * .06);
+    ctx.scale(pop, pop);
+    const g = ctx.createLinearGradient(0, -size / 2, 0, size / 2);
+    g.addColorStop(0, "#fff7b0"); g.addColorStop(.5, "#ffcf3a"); g.addColorStop(1, "#ff7a3d");
+    ctx.lineJoin = "round";
+    ctx.shadowColor = "rgba(255,200,60,.95)"; ctx.shadowBlur = cell * .45;
+    ctx.lineWidth = cell * .16; ctx.strokeStyle = "#3a0d2a"; ctx.strokeText(t.text, 0, 0);
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = cell * .05; ctx.strokeStyle = "#ffffff"; ctx.strokeText(t.text, 0, 0);
+    ctx.fillStyle = g; ctx.fillText(t.text, 0, 0);
+    ctx.restore();
+  }
+
   function drawTexts(now) {
     texts = texts.filter((t) => now < t.t0 + t.dur);
     ctx.save();
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     for (const t of texts) {
       const p = (now - t.t0) / t.dur;
+      if (t.turbo) { drawTurboText(t, p, now); continue; }
       ctx.globalAlpha = p < .6 ? 1 : 1 - (p - .6) / .4;
       ctx.font = `800 ${cell * .42 * t.size * (p < .15 ? .7 + p * 2 : 1)}px system-ui, -apple-system, sans-serif`;
       const x = t.x * cell, y = (t.y - p * .9) * cell;
@@ -761,8 +862,8 @@
       if (!phys || phys.settled() || now - w.t0 > w.max) { settleWaiters.splice(i, 1); w.res(); }
     }
 
-    if (state && !paused && !busy && !state.over) idle += dt;
-    if (state && canPlay() && !busy && !hint && idle > 7) hint = C.findMove(grid);
+    if (state && !paused && !isBusy() && !state.over) idle += dt;
+    if (state && canPlay() && !isBusy() && !hint && idle > (state.mode === "lucky" ? 4 : 7)) hint = C.findMove(grid);
     if (state && state.mode === "timed" && state.started && !paused && !state.over && state.timeLeft > 0) {
       const before = Math.ceil(state.timeLeft);
       state.timeLeft = Math.max(0, state.timeLeft - dt);
@@ -796,7 +897,7 @@
       drawTexts(now);
     }
     if (state) updateHud(dt);
-    if (menuPending && !busy) openMenu();
+    if (menuPending && !isBusy()) openMenu();
     requestAnimationFrame(frame);
   }
 
@@ -810,8 +911,11 @@
     setText("#score", fmt(shownScore));
     setText("#bestInfo", `Recorde ${fmt(best[state.mode])}`);
     setText("#movesInfo", `Jogadas ${state.moves}`);
+    const sOn = streakAlive();
+    setText("#streakInfo", sOn ? `🔥 Sequência ×${streakMult().toLocaleString("pt-BR", { maximumFractionDigits: 2 })}` : "");
+    $("#streakInfo").classList.toggle("on", sOn);
     let w;
-    if (state.mode === "classic") {
+    if (hasLevels()) {
       const lo = levelGoal(state.level - 1), hi = levelGoal(state.level);
       setText("#statusName", `Nível ${state.level}`);
       setText("#statusSide", `${fmt(hi)}`);
@@ -836,7 +940,7 @@
   }
   canvas.addEventListener("pointerdown", (e) => {
     sfx.unlock();
-    if (busy || !canPlay()) return;
+    if (locked || !canPlay()) return;
     const p = cellAt(e);
     if (!C.inside(p.r, p.c)) return;
     drag = { ...p, done: false };
@@ -856,7 +960,7 @@
     if (!drag) return;
     const d = drag;
     drag = null;
-    if (d.done || e.type === "pointercancel" || busy || !canPlay()) return;
+    if (d.done || e.type === "pointercancel" || locked || !canPlay()) return;
     idle = 0;
     if (selected && Math.abs(selected[0] - d.r) + Math.abs(selected[1] - d.c) === 1) trySwap(selected, [d.r, d.c]);
     else if (selected && selected[0] === d.r && selected[1] === d.c) selected = null;
@@ -912,6 +1016,7 @@
         const f = NOTES[Math.min(n - 1, NOTES.length - 1)];
         tone(f, .3, { vol: .2 }); tone(f * 1.5, .22, { vol: .06, at: .03 }); tone(f * 2, .16, { type: "triangle", vol: .05 });
       },
+      turbo(n) { [0, 2, 4, 7].forEach((i, k) => tone(NOTES[Math.min(i + n, NOTES.length - 1)], .16, { type: "square", vol: .05, at: k * .045 })); tone(1568, .25, { vol: .08, at: .18 }); },
       create() { [0, 1, 2].forEach((i) => tone(660 * Math.pow(1.26, i), .18, { type: "triangle", vol: .1, at: .08 + i * .05 })); },
       line() { tone(1500, .3, { type: "sawtooth", vol: .05, to: 160 }); noise(.25, { vol: .12, f0: 5000, f1: 400 }); },
       bomb() { tone(150, .45, { vol: .4, to: 40 }); noise(.5, { vol: .3, f0: 1600, f1: 70 }); },
@@ -928,10 +1033,11 @@
     $("#btnResume").hidden = !state || state.over;
     $("#recClassic").textContent = fmt(best.classic);
     $("#recTimed").textContent = fmt(best.timed);
+    $("#recLucky").textContent = fmt(best.lucky);
     $("#btnSound").textContent = sfx.on ? "🔊 Som ligado" : "🔇 Som desligado";
   }
   let menuPending = false;
-  function requestMenu() { if (busy) menuPending = true; else openMenu(); }
+  function requestMenu() { if (isBusy()) menuPending = true; else openMenu(); }
   function applyLook() {
     const root = document.documentElement;
     if (look.theme === "noite") delete root.dataset.theme; else root.dataset.theme = look.theme;
@@ -946,7 +1052,7 @@
     if (physWanted() && !phys && grid) physStart();
     else if (!physWanted() && phys) {
       phys = null;
-      if (!busy) syncPositions();
+      if (!isBusy()) syncPositions();
     }
   }
   for (const th of THEMES) {
@@ -969,30 +1075,32 @@
   async function newGame(mode) {
     $("#menu").hidden = true; $("#over").hidden = true;
     state = { mode, score: 0, level: 1, moves: 0, timeLeft: TIMED_SECONDS, started: false, over: false };
+    streak = 0;
     shownScore = 0; recordBeaten = false; selected = null; hint = null; idle = 0;
     tweens.clear(); dying = []; particles = []; effects = []; texts = []; banner = null;
     grid = C.newBoard(nTypes());
     syncPositions();
     phys = physWanted() ? new GemSoft.SoftWorld(N) : null;
-    paused = false; busy = true;
+    paused = false; locked = true;
     save();
     const moves = [];
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) moves.push({ gem: grid[r][c], from: r - N - 1, to: r, c });
     await playFall(moves, 35);
-    busy = false;
-    showBanner(mode === "timed" ? "Valendo!" : "Nível 1", "#ffcd3c");
+    locked = false;
+    showBanner(mode === "timed" ? "Valendo!" : mode === "lucky" ? "Boa sorte! 🍀" : "Nível 1", "#ffcd3c");
   }
 
   $("#btnMenu").addEventListener("click", () => { sfx.unlock(); requestMenu(); });
   $("#btnResume").addEventListener("click", () => { sfx.unlock(); closeMenu(); });
   $("#btnClassic").addEventListener("click", () => { sfx.unlock(); newGame("classic"); });
   $("#btnTimed").addEventListener("click", () => { sfx.unlock(); newGame("timed"); });
+  $("#btnLucky").addEventListener("click", () => { sfx.unlock(); newGame("lucky"); });
   $("#btnAgain").addEventListener("click", () => { sfx.unlock(); newGame(state.mode); });
   $("#btnOverMenu").addEventListener("click", () => { $("#over").hidden = true; openMenu(); });
   $("#btnSound").addEventListener("click", () => { sfx.toggle(); updateMenu(); });
   $("#btnHint").addEventListener("click", () => {
     sfx.unlock();
-    if (busy || !canPlay()) return;
+    if (isBusy() || !canPlay()) return;
     selected = null; hint = C.findMove(grid); idle = 0;
   });
   document.addEventListener("keydown", (e) => {
@@ -1031,7 +1139,7 @@
 
   const saved = load(SAVE, null);
   const savedGrid = saved && C.deserialize(saved.grid);
-  if (savedGrid && (saved.mode === "classic" || (saved.mode === "timed" && saved.timeLeft > 0)) && !saved.over) {
+  if (savedGrid && (saved.mode === "classic" || saved.mode === "lucky" || (saved.mode === "timed" && saved.timeLeft > 0)) && !saved.over) {
     state = { mode: saved.mode, score: +saved.score || 0, level: +saved.level || 1, moves: +saved.moves || 0,
               timeLeft: Math.min(TIMED_SECONDS, Math.max(0, +saved.timeLeft || 0)), started: !!saved.started, over: false };
     grid = savedGrid;

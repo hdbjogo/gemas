@@ -239,7 +239,8 @@
   }
 
   // pedras caem; novas entram por cima. Devolve os movimentos para animar.
-  function gravity(g, nTypes) {
+  // luck (0..1, modo Deusa da Sorte): chance de cada pedra nova "escolher" uma cor que já fecha uma sequência
+  function gravity(g, nTypes, luck = 0) {
     const moves = [];
     for (let c = 0; c < N; c++) {
       let w = N - 1;
@@ -256,7 +257,23 @@
         moves.push({ gem: x, from: r - k, to: r, c, spawn: true });
       }
     }
+    if (luck > 0) lucky(g, moves.filter((m) => m.spawn).map((m) => [m.to, m.c]), luck, nTypes);
     return moves;
+  }
+
+  function lucky(g, cells, luck, nTypes) {
+    for (let i = cells.length - 1; i > 0; i--) { const j = rnd(i + 1); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+    for (const [r, c] of cells) {
+      const x = g[r][c];
+      if (x.s || Math.random() >= luck || matchAt(g, r, c)) continue;
+      const old = x.t, good = [];
+      for (let t = 0; t < nTypes; t++) {
+        if (t === old) continue;
+        x.t = t;
+        if (matchAt(g, r, c)) good.push(t);
+      }
+      x.t = good.length ? good[rnd(good.length)] : old;
+    }
   }
 
   // ---------- jogadas possíveis ----------
