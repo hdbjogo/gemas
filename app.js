@@ -160,6 +160,36 @@
   let dying = [], particles = [], effects = [], texts = [], banner = null, shakeUntil = 0;
   let shownScore = 0, recordBeaten = false;
 
+  // física de gelatina (soft.js): só no estilo Gelatina. A regra continua no grid; os corpos só desenham.
+  let phys = null;
+  const settleWaiters = [];
+  const physWanted = () => look.gems === "jelly";
+  function physStart() {
+    phys = physWanted() && grid ? new GemSoft.SoftWorld(N) : null;
+    if (phys) for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const g = grid[r][c];
+      if (!g) continue;
+      phys.add(g, g.x + .5, g.y + .5);
+      phys.setHome(g, r, c);
+    }
+  }
+  function waitSettled(max = 1800) {
+    if (!phys) return Promise.resolve();
+    return new Promise((res) => settleWaiters.push({ res, t0: performance.now(), max }));
+  }
+  // empurrão de explosão: pedras em volta balançam e voltam para a casa
+  function physBlast(cx, cy, radius, strength, axis) {
+    if (!phys) return;
+    for (const b of phys.bodies.values()) {
+      let dx = b.cx - cx, dy = b.cy - cy;
+      if (axis === "row") dx = 0; else if (axis === "col") dy = 0;
+      const d = Math.hypot(dx, dy);
+      if (d > radius || d < 1e-3) continue;
+      const k = strength * (1 - d / radius);
+      phys.impulse(b.gem, (dx / d) * k, (dy / d) * k);
+    }
+  }
+
   const nTypes = () => (state.mode === "classic" && state.level >= 6 ? 7 : 6);
   const levelGoal = (lv) => { let t = 0; for (let i = 1; i <= lv; i++) t += 800 + 500 * i; return t; };
   const canPlay = () => !paused && !state.over && !(state.mode === "timed" && state.timeLeft <= 0);
@@ -205,16 +235,32 @@
     }
   }
 
-  function animSwap(A, B, a, b, back) {
+  async function animSwap(A, B, a, b, back) {
     const from = back ? [b, a] : [a, b], to = back ? [a, b] : [b, a];
-    return tween(170, (p) => {
+    if (phys) { phys.hold(A, true); phys.hold(B, true); }
+    await tween(170, (p) => {
       A.x = lerp(from[0][1], to[0][1], p); A.y = lerp(from[0][0], to[0][0], p);
       B.x = lerp(from[1][1], to[1][1], p); B.y = lerp(from[1][0], to[1][0], p);
     }, easeInOut);
+    if (phys) {
+      phys.hold(A, false); phys.hold(B, false);
+      phys.setHome(A, to[0][0], to[0][1]); phys.setHome(B, to[1][0], to[1][1]);
+      phys.squash(A, .14); phys.squash(B, .14);
+    }
   }
 
   function playFall(moves, stagger = 0) {
     if (!moves.length) return Promise.resolve();
+    if (phys) {
+      for (const m of moves) {
+        if (!phys.get(m.gem)) {
+          m.gem.x = m.c; m.gem.y = m.from - (stagger ? m.c * .35 : 0); m.gem.sc = 1; m.gem.a = 1;
+          phys.add(m.gem, m.gem.x + .5, m.gem.y + .5);
+        }
+        phys.setHome(m.gem, m.to, m.c);
+      }
+      return waitSettled().then(() => sfx.land());
+    }
     return Promise.all(moves.map((m) => {
       m.gem.x = m.c; m.gem.y = m.from; m.gem.sc = 1; m.gem.a = 1; m.gem.falling = true;
       const d = m.to - m.from;
@@ -272,6 +318,16 @@
       burst(c, r, gemColor(g.t), spot ? 3 : 7);
     }
     const created = plan.created.map((cr) => grid[cr.r][cr.c]).filter(Boolean);
+    if (phys) {
+      for (const d of list) phys.remove(d.g);
+      for (const g of created) phys.squash(g, .22);
+      for (const e of plan.effects) {
+        if (e.kind === "bomb") physBlast(e.c + .5, e.r + .5, e.rad + 1.8, 7);
+        else if (e.kind === "row") physBlast(e.c + .5, e.r + .5, 2.2, 5, "row");
+        else if (e.kind === "col") physBlast(e.c + .5, e.r + .5, 2.2, 5, "col");
+        else if (e.kind === "all") physBlast(N / 2, N / 2, N, 6);
+      }
+    }
     C.applyClear(grid, plan);
     dying = list.map((d) => d.g);
     for (const g of dying) setMood(g, "happy", 1000);
@@ -357,12 +413,17 @@
     for (const row of grid) for (const g of row) old.set(g, [g.x, g.y]);
     C.shuffle(grid, nTypes());
     sfx.swap();
+    if (phys) for (const row of grid) for (const g of row) phys.hold(g, true);
     await tween(520, (p) => {
       for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
         const g = grid[r][c], [ox, oy] = old.get(g);
         g.x = lerp(ox, c, p); g.y = lerp(oy, r, p);
       }
     }, easeInOut);
+    if (phys) for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const g = grid[r][c];
+      phys.hold(g, false); phys.setHome(g, r, c); phys.squash(g, .12);
+    }
   }
 
   function checkTimeUp() {
@@ -503,7 +564,15 @@
     if (cy < -cell) return;
     ctx.globalAlpha = Math.max(0, Math.min(1, a));
     const jelly = look.gems === "jelly";
-    if (jelly) {
+    const body = jelly && phys ? phys.get(g) : null;
+    if (body) {
+      // gelatina com física: o desenho se deforma junto com o corpo (amassa, estica, inclina)
+      const A = body.A;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.transform(A[0], A[1], A[2], A[3], 0, 0);
+      ctx.translate(-cx, -cy);
+    } else if (jelly) {
       // gelatina: respira devagar e, ao cair/ser tocada, amassa e balança apoiada na base
       const br = Math.sin(now / 650 + g.id * 1.7) * .025;
       let sx = 1 + br, sy = 1 - br;
@@ -557,7 +626,11 @@
     if (jelly) ctx.restore();
     ctx.globalAlpha = 1;
   }
-  function jiggle(g, amount = .22) { if (g) { g.land = performance.now(); g.wob = amount; } }
+  function jiggle(g, amount = .22) {
+    if (!g) return;
+    if (phys && phys.get(g)) phys.squash(g, amount * .6);
+    else { g.land = performance.now(); g.wob = amount; }
+  }
 
   function drawEffects(now) {
     effects = effects.filter((e) => now < e.t0 + e.dur);
@@ -674,6 +747,19 @@
     const dt = Math.min(.05, (now - last) / 1000);
     last = now;
     runTweens(now);
+    if (phys) {
+      for (const b of phys.bodies.values()) if (b.held) phys.moveHeld(b.gem, b.gem.x + .5, b.gem.y + .5);
+      phys.update(dt);
+      for (const b of phys.bodies.values()) {
+        if (b.held) continue;
+        b.gem.x = b.cx - .5; b.gem.y = b.cy - .5;
+        b.gem.falling = b.vy > 5;
+      }
+    }
+    for (let i = settleWaiters.length - 1; i >= 0; i--) {
+      const w = settleWaiters[i];
+      if (!phys || phys.settled() || now - w.t0 > w.max) { settleWaiters.splice(i, 1); w.res(); }
+    }
 
     if (state && !paused && !busy && !state.over) idle += dt;
     if (state && canPlay() && !busy && !hint && idle > 7) hint = C.findMove(grid);
@@ -857,6 +943,11 @@
     for (const b of document.querySelectorAll("#themes .swatch")) b.setAttribute("aria-pressed", String(b.dataset.v === look.theme));
     for (const b of document.querySelectorAll("#gemStyle button")) b.setAttribute("aria-pressed", String(b.dataset.v === look.gems));
     buildSprites();
+    if (physWanted() && !phys && grid) physStart();
+    else if (!physWanted() && phys) {
+      phys = null;
+      if (!busy) syncPositions();
+    }
   }
   for (const th of THEMES) {
     const b = document.createElement("button");
@@ -882,6 +973,7 @@
     tweens.clear(); dying = []; particles = []; effects = []; texts = []; banner = null;
     grid = C.newBoard(nTypes());
     syncPositions();
+    phys = physWanted() ? new GemSoft.SoftWorld(N) : null;
     paused = false; busy = true;
     save();
     const moves = [];
@@ -946,6 +1038,7 @@
     // garante um tabuleiro estável (sem sequências prontas e com jogada)
     if (C.findRuns(grid).length || !C.findMove(grid)) C.shuffle(grid, nTypes());
     syncPositions();
+    physStart();
     shownScore = state.score;
     if (state.mode === "timed" && state.started) openMenu(); else paused = false;
   } else {
