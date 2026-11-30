@@ -216,10 +216,10 @@
   function playFall(moves, stagger = 0) {
     if (!moves.length) return Promise.resolve();
     return Promise.all(moves.map((m) => {
-      m.gem.x = m.c; m.gem.y = m.from; m.gem.sc = 1; m.gem.a = 1;
+      m.gem.x = m.c; m.gem.y = m.from; m.gem.sc = 1; m.gem.a = 1; m.gem.falling = true;
       const d = m.to - m.from;
       return tween(110 * Math.sqrt(d) + 90, (p) => { m.gem.y = m.from + d * p; }, fallEase, stagger ? m.c * stagger + (N - m.to) * stagger * .6 : 0)
-        .then(() => jiggle(m.gem, Math.min(.3, .12 + d * .025)));
+        .then(() => { m.gem.falling = false; jiggle(m.gem, Math.min(.3, .12 + d * .025)); });
     })).then(() => sfx.land());
   }
 
@@ -274,6 +274,8 @@
     const created = plan.created.map((cr) => grid[cr.r][cr.c]).filter(Boolean);
     C.applyClear(grid, plan);
     dying = list.map((d) => d.g);
+    for (const g of dying) setMood(g, "happy", 1000);
+    for (const g of created) setMood(g, "wow", 700);
 
     const dur = plan.effects.length ? 340 : 250;
     await tween(dur, (p) => {
@@ -321,6 +323,7 @@
       sfx.bad(); buzz(8);
       await animSwap(A, B, a, b, true);
       jiggle(A, .25); jiggle(B, .25);
+      setMood(A, "oops", 900); setMood(B, "oops", 900);
       busy = false;
       return;
     }
@@ -336,7 +339,10 @@
     if (state.mode === "classic") {
       let up = false;
       while (state.score >= levelGoal(state.level)) { state.level++; up = true; }
-      if (up) { showBanner(`Nível ${state.level}!`, "#ffcd3c"); sfx.level(); buzz(30); }
+      if (up) {
+        showBanner(`Nível ${state.level}!`, "#ffcd3c"); sfx.level(); buzz(30);
+        for (const row of grid) for (const g of row) { setMood(g, "happy", 1500); jiggle(g, .14); }
+      }
     }
     if (!C.findMove(grid)) {
       showBanner("Sem jogadas! Embaralhando…", "#ffffff");
@@ -423,6 +429,73 @@
     ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = R * .07; ctx.stroke();
   }
 
+  // ---------- carinhas (só nas gelatinas) ----------
+  // por formato: [deslocamento vertical do rosto, distância dos olhos ao centro, tamanho] em raios
+  const FACE = { square: [0, .3, 1], hex: [0, .3, 1], rhombus: [.06, .19, .78], tri: [.3, .21, .8],
+                 circle: [0, .3, 1], emerald: [0, .23, .9], star: [.1, .17, .72] };
+  let pointer = null, faceSel = null;
+  function setMood(g, mood, ms) { if (g) { g.mood = mood; g.moodUntil = performance.now() + ms; } }
+
+  function drawFace(g, cx, cy, R, now) {
+    const [fdy, ex, fs] = FACE[GEMS[g.t].shape];
+    const s = R * fs * 1.15, eyeX = ex * R * 1.08, eyeY = -.06 * s;
+    let mood = g.mood && now < g.moodUntil ? g.mood : null;
+    if (!mood && g === faceSel) mood = "happy";
+    if (!mood && g.falling) mood = "wow";
+    const blink = !mood && ((now / 1000 + g.id * .37) % (3.1 + (g.id % 5) * .55)) < .13;
+    // para onde olha: segue o dedo por um tempo; senão passeia devagar
+    let lx = Math.sin(now / 1700 + g.id) * .6, ly = Math.cos(now / 2300 + g.id * 2) * .35;
+    if (pointer && now - pointer.t < 1800) {
+      const dx = pointer.x - (g.x + .5), dy = pointer.y - (g.y + .5), d = Math.hypot(dx, dy);
+      if (d > .3) { lx = dx / d; ly = dy / d; } else { lx = 0; ly = 0; }
+    }
+    const ink = "rgba(35,10,30,.88)";
+    ctx.save();
+    ctx.translate(cx, cy + fdy * R);
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    // bochechas
+    ctx.fillStyle = "rgba(255,140,185,.45)";
+    for (const sx of [-1, 1]) {
+      ctx.beginPath(); ctx.ellipse(sx * (eyeX + .1 * s), .12 * s, .1 * s, .06 * s, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // olhos
+    ctx.fillStyle = ink; ctx.strokeStyle = ink; ctx.lineWidth = .075 * s;
+    for (const sx of [-1, 1]) {
+      const x = sx * eyeX;
+      ctx.beginPath();
+      if (mood === "happy") {                       // ^ ^
+        ctx.arc(x, eyeY + .06 * s, .1 * s, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+      } else if (mood === "oops") {                 // > <
+        const k = .08 * s;
+        ctx.moveTo(x - sx * k, eyeY - k); ctx.lineTo(x + sx * k * .6, eyeY); ctx.lineTo(x - sx * k, eyeY + k); ctx.stroke();
+      } else if (blink) {                            // piscando
+        ctx.moveTo(x - .09 * s, eyeY); ctx.quadraticCurveTo(x, eyeY + .05 * s, x + .09 * s, eyeY); ctx.stroke();
+      } else {
+        const big = mood === "wow" ? 1.25 : 1;
+        const px = x + lx * .035 * s, py = eyeY + ly * .035 * s;
+        ctx.ellipse(px, py, .085 * s * big, .12 * s * big, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,.95)";
+        ctx.beginPath(); ctx.arc(px - .03 * s, py - .045 * s, .035 * s * big, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = ink;
+      }
+    }
+    // boca
+    ctx.beginPath();
+    if (mood === "happy") {                          // sorrisão aberto com linguinha
+      ctx.arc(0, .12 * s, .11 * s, 0, Math.PI); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,120,150,.95)";
+      ctx.beginPath(); ctx.ellipse(0, .19 * s, .055 * s, .03 * s, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (mood === "wow") {                     // o
+      ctx.ellipse(0, .2 * s, .045 * s, .06 * s, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (mood === "oops") {                    // biquinho torto
+      ctx.moveTo(-.07 * s, .22 * s); ctx.quadraticCurveTo(-.02 * s, .15 * s, .02 * s, .2 * s);
+      ctx.quadraticCurveTo(.05 * s, .24 * s, .08 * s, .18 * s); ctx.lineWidth = .06 * s; ctx.stroke();
+    } else {                                         // sorrisinho
+      ctx.arc(0, .1 * s, .08 * s, Math.PI * .2, Math.PI * .8); ctx.lineWidth = .065 * s; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawGem(g, now, extraSc = 1, dx = 0) {
     const a = g.a === undefined ? 1 : g.a, sc = (g.sc === undefined ? 1 : g.sc) * extraSc;
     if (a <= 0 || sc <= 0) return;
@@ -452,7 +525,10 @@
       ctx.beginPath(); ctx.arc(cx, cy, R * 1.5, 0, Math.PI * 2); ctx.fill();
     }
     if (g.t < 0) drawStar(cx, cy, R, now);
-    else ctx.drawImage(sprites[g.t], cx - (SP / 2) * sc, cy - (SP / 2) * sc, SP * sc, SP * sc);
+    else {
+      ctx.drawImage(sprites[g.t], cx - (SP / 2) * sc, cy - (SP / 2) * sc, SP * sc, SP * sc);
+      if (jelly) drawFace(g, cx, cy, R, now);
+    }
     if (g.s === S.ROW || g.s === S.COL) {
       const sh = .5 + .5 * Math.sin(now / 140);
       ctx.save();
@@ -619,6 +695,7 @@
       drawBoard();
       drawHighlights(now);
       const selGem = selected ? grid[selected[0]][selected[1]] : null;
+      faceSel = selGem;
       const hintGems = hint ? hint.map(([r, c]) => grid[r][c]) : [];
       for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
         const g = grid[r][c];
@@ -677,11 +754,13 @@
     const p = cellAt(e);
     if (!C.inside(p.r, p.c)) return;
     drag = { ...p, done: false };
+    pointer = { x: p.x, y: p.y, t: performance.now() };
     try { canvas.setPointerCapture(e.pointerId); } catch {}
   });
   canvas.addEventListener("pointermove", (e) => {
     if (!drag || drag.done) return;
     const p = cellAt(e), dx = p.x - drag.x, dy = p.y - drag.y;
+    pointer = { x: p.x, y: p.y, t: performance.now() };
     if (Math.max(Math.abs(dx), Math.abs(dy)) < .4) return;
     drag.done = true;
     const [dr, dc] = Math.abs(dx) > Math.abs(dy) ? [0, Math.sign(dx)] : [Math.sign(dy), 0];

@@ -5,7 +5,7 @@ Jogo de juntar pedras (estilo "combine 3") em web app (PWA): instala no iPhone p
 **Jogar:** https://hdbjogo.github.io/gemas/
 
 - Arraste uma pedra (ou toque em duas vizinhas) para trocar e formar 3 ou mais iguais em linha
-- 7 pedras, cada uma com cor **e** formato próprios (quadrado, hexágono, losango, triângulo, círculo, esmeralda, estrela), em três estilos: **acrílico** e **gelatina** (renderizados no Blender; as de gelatina respiram, amassam e balançam) ou **lapidadas** (desenho vetorial)
+- 7 pedras, cada uma com cor **e** formato próprios (quadrado, hexágono, losango, triângulo, círculo, esmeralda, estrela), em três estilos: **acrílico** e **gelatina** (renderizados no Blender; as de gelatina têm carinhas que piscam, seguem o dedo e mudam de expressão, e respiram, amassam e balançam) ou **lapidadas** (desenho vetorial)
 - 7 temas de cor: Noite, Oceano, Floresta, Pôr do sol, Grafite, Claro e Doce (no menu, em "Tema")
 - Sequências maiores valem mais (3 → 50, 4 → 120, 5 → 250…) e cada cascata multiplica os pontos (x2, x3…)
 - Pedras especiais: **4 em linha** → raio (limpa linha/coluna), **L ou T** → bomba (explode em volta), **5 em linha** → estrela (some com uma cor inteira); trocar duas especiais entre si combina os efeitos
