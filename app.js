@@ -42,13 +42,14 @@
     { id: "por-do-sol", name: "Pôr do sol", top: "#7c2b3b", bg: "#180710", meta: "#3a1220" },
     { id: "grafite", name: "Grafite", top: "#30333b", bg: "#0e0f11", meta: "#1a1b1f" },
     { id: "claro", name: "Claro", top: "#ffffff", bg: "#e4e0f3", meta: "#f3f1fb" },
+    { id: "doce", name: "Doce", top: "#fff3f9", bg: "#f6c9de", meta: "#fde3ef" },
   ];
   const look = (() => {
     let v = {};
     try { v = JSON.parse(localStorage.getItem("gemas-look")) || {}; } catch {}
     return {
       theme: THEMES.some((t) => t.id === v.theme) ? v.theme : "noite",
-      gems: v.gems === "vector" ? "vector" : "acrylic",
+      gems: ["vector", "jelly"].includes(v.gems) ? v.gems : "acrylic",
     };
   })();
   let cellA = "", cellB = "";
@@ -110,21 +111,27 @@
     g.restore();
   }
 
-  // pedras de acrílico renderizadas no Blender (blender/gems.py). A imagem cobre 3,5 raios,
-  // a mesma proporção do sprite vetorial (raio 0,4 casa num quadro de 1,4 casa).
-  const acrylicImgs = GEMS.map((_, i) => {
-    const im = new Image();
-    im.onload = () => { if (look.gems === "acrylic" && acrylicReady()) buildSprites(); };
-    im.src = `gems/acrylic-${i}.png`;
-    return im;
-  });
-  const acrylicReady = () => acrylicImgs.every((im) => im.complete && im.naturalWidth);
+  // pedras renderizadas no Blender: acrílico (blender/gems.py) e gelatina (blender/jelly.py). A imagem cobre
+  // 3,5 raios, a mesma proporção do sprite vetorial (raio 0,4 casa num quadro de 1,4 casa).
+  const imgSets = {};
+  function imagesFor(style) {
+    if (!imgSets[style]) {
+      imgSets[style] = GEMS.map((_, i) => {
+        const im = new Image();
+        im.onload = () => { if (look.gems === style && imagesReady(style)) buildSprites(); };
+        im.src = `gems/${style}-${i}.png`;
+        return im;
+      });
+    }
+    return imgSets[style];
+  }
+  const imagesReady = (style) => imagesFor(style).every((im) => im.complete && im.naturalWidth);
 
   function buildSprites() {
     if (!cell) return;
     SP = Math.ceil(cell * 1.4);
     const R = cell * .4;
-    const useImg = look.gems === "acrylic" && acrylicReady();
+    const useImg = look.gems !== "vector" && imagesReady(look.gems);
     sprites = GEMS.map((gm, i) => {
       const cv = document.createElement("canvas");
       cv.width = cv.height = SP;
@@ -133,7 +140,7 @@
       if (useImg) {
         g.shadowColor = "rgba(0,0,0,.45)"; g.shadowBlur = R * .25; g.shadowOffsetY = R * .16;
         g.imageSmoothingQuality = "high";
-        g.drawImage(acrylicImgs[i], -SP / 2, -SP / 2, SP, SP);
+        g.drawImage(imagesFor(look.gems)[i], -SP / 2, -SP / 2, SP, SP);
       } else drawFaceted(g, SHAPES[gm.shape], R, gm.color);
       return cv;
     });
@@ -211,7 +218,8 @@
     return Promise.all(moves.map((m) => {
       m.gem.x = m.c; m.gem.y = m.from; m.gem.sc = 1; m.gem.a = 1;
       const d = m.to - m.from;
-      return tween(110 * Math.sqrt(d) + 90, (p) => { m.gem.y = m.from + d * p; }, fallEase, stagger ? m.c * stagger + (N - m.to) * stagger * .6 : 0);
+      return tween(110 * Math.sqrt(d) + 90, (p) => { m.gem.y = m.from + d * p; }, fallEase, stagger ? m.c * stagger + (N - m.to) * stagger * .6 : 0)
+        .then(() => jiggle(m.gem, Math.min(.3, .12 + d * .025)));
     })).then(() => sfx.land());
   }
 
@@ -312,6 +320,7 @@
     if (!ok) {
       sfx.bad(); buzz(8);
       await animSwap(A, B, a, b, true);
+      jiggle(A, .25); jiggle(B, .25);
       busy = false;
       return;
     }
@@ -420,6 +429,20 @@
     const cx = (g.x + .5 + dx) * cell, cy = (g.y + .5) * cell, R = cell * .4 * sc;
     if (cy < -cell) return;
     ctx.globalAlpha = Math.max(0, Math.min(1, a));
+    const jelly = look.gems === "jelly";
+    if (jelly) {
+      // gelatina: respira devagar e, ao cair/ser tocada, amassa e balança apoiada na base
+      const br = Math.sin(now / 650 + g.id * 1.7) * .025;
+      let sx = 1 + br, sy = 1 - br;
+      if (g.land) {
+        const t = now - g.land;
+        if (t < 900) { const w = Math.exp(-t / 170) * Math.cos(t / 50) * (g.wob || .22); sx += w; sy -= w; }
+      }
+      ctx.save();
+      ctx.translate(cx, cy + (1 - sy) * R * .95);
+      ctx.scale(sx, sy);
+      ctx.translate(-cx, -cy);
+    }
     if (g.s === S.BOMB) {
       const pulse = .5 + .5 * Math.sin(now / 170);
       const base = gemColor(g.t);
@@ -455,8 +478,10 @@
         ctx.beginPath(); ctx.arc(cx + Math.cos(ang) * R * 1.02, cy + Math.sin(ang) * R * 1.02, R * .09, 0, Math.PI * 2); ctx.fill();
       }
     }
+    if (jelly) ctx.restore();
     ctx.globalAlpha = 1;
   }
+  function jiggle(g, amount = .22) { if (g) { g.land = performance.now(); g.wob = amount; } }
 
   function drawEffects(now) {
     effects = effects.filter((e) => now < e.t0 + e.dur);
@@ -670,7 +695,7 @@
     idle = 0;
     if (selected && Math.abs(selected[0] - d.r) + Math.abs(selected[1] - d.c) === 1) trySwap(selected, [d.r, d.c]);
     else if (selected && selected[0] === d.r && selected[1] === d.c) selected = null;
-    else { selected = [d.r, d.c]; sfx.select(); }
+    else { selected = [d.r, d.c]; sfx.select(); jiggle(grid[d.r][d.c], .16); }
   };
   canvas.addEventListener("pointerup", endDrag);
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());

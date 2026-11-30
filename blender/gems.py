@@ -216,15 +216,20 @@ def setup_scene():
     sc.camera = cam
 
 
-clean()
-setup_scene()
-for i, (shape, color, transmission, density) in enumerate(GEMS):
-    if ONLY is not None and str(i) != ONLY:
-        continue
-    obj = build_gem(shape)
-    obj.rotation_euler = (math.radians(TILT[i][0]), math.radians(TILT[i][1]), 0)
-    obj.data.materials.append(acrylic(f"acrylic-{i}", color, transmission, density))
-    bpy.context.scene.render.filepath = os.path.join(OUT, f"acrylic-{i}.png")
-    bpy.ops.render.render(write_still=True)
-    print("[gems] ok", shape, bpy.context.scene.render.filepath)
-    bpy.data.objects.remove(obj)
+def main():
+    clean()
+    setup_scene()
+    for i, (shape, color, transmission, density) in enumerate(GEMS):
+        if ONLY is not None and str(i) != ONLY:
+            continue
+        obj = build_gem(shape)
+        obj.rotation_euler = (math.radians(TILT[i][0]), math.radians(TILT[i][1]), 0)
+        obj.data.materials.append(acrylic(f"acrylic-{i}", color, transmission, density))
+        bpy.context.scene.render.filepath = os.path.join(OUT, f"acrylic-{i}.png")
+        bpy.ops.render.render(write_still=True)
+        print("[gems] ok", shape, bpy.context.scene.render.filepath)
+        bpy.data.objects.remove(obj)
+
+
+if __name__ == "__main__":  # jelly.py importa este arquivo para reaproveitar formatos e luz
+    main()

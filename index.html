@@ -18,7 +18,7 @@
   color-scheme: dark;
   --bg: #0d0a20; --bg-top: #2a1c62; --ink: #f4f2ff; --ink-soft: #d8d4f2; --muted: #a59fcb;
   --panel: rgba(255, 255, 255, .07); --panel-press: rgba(255, 255, 255, .14); --line: rgba(255, 255, 255, .1);
-  --accent: #ffcd3c; --accent-2: #ff7b3a; --accent-ink: #2b1800; --danger: #ff5a6e;
+  --accent: #ffcd3c; --accent-2: #ff7b3a; --accent-deep: #ffb21f; --accent-ink: #2b1800; --danger: #ff5a6e;
   --sheet: #221a52; --sheet-2: #161038;
   --board-bg: rgba(6, 4, 20, .55); --cell-a: rgba(255, 255, 255, .075); --cell-b: rgba(255, 255, 255, .035);
 }
@@ -33,6 +33,13 @@
   --panel: rgba(40, 30, 100, .07); --panel-press: rgba(40, 30, 100, .14); --line: rgba(40, 30, 100, .12);
   --accent-ink: #2b1800; --danger: #e0334a; --sheet: #ffffff; --sheet-2: #f1eefb;
   --board-bg: rgba(255, 255, 255, .6); --cell-a: rgba(60, 45, 140, .08); --cell-b: rgba(60, 45, 140, .03);
+}
+:root[data-theme="doce"] {
+  color-scheme: light;
+  --bg: #f6c9de; --bg-top: #fff3f9; --ink: #4a1736; --ink-soft: #6e2f55; --muted: #a0567f;
+  --panel: rgba(150, 30, 90, .08); --panel-press: rgba(150, 30, 90, .15); --line: rgba(150, 30, 90, .14);
+  --accent: #ff7eb6; --accent-2: #ff4f8b; --accent-deep: #ff5c9d; --accent-ink: #ffffff; --danger: #e0334a; --sheet: #fff7fb; --sheet-2: #ffe6f1;
+  --board-bg: rgba(255, 255, 255, .55); --cell-a: rgba(220, 80, 150, .10); --cell-b: rgba(220, 80, 150, .04);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
@@ -97,7 +104,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .sheet h2 { margin: 0 0 6px; font-size: 26px; }
 .sheet .sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
 .sheet .stack { display: flex; flex-direction: column; gap: 10px; }
-.primary { background: linear-gradient(180deg, var(--accent), #ffb21f); color: var(--accent-ink); font-weight: 800; padding: 14px; border-radius: 16px; font-size: 17px; }
+.primary { background: linear-gradient(180deg, var(--accent), var(--accent-deep)); color: var(--accent-ink); font-weight: 800; padding: 14px; border-radius: 16px; font-size: 17px; }
 .primary:active, .mode:active, .ghost:active { filter: brightness(.9); }
 .mode { background: var(--panel); border-radius: 16px; padding: 12px 14px; text-align: left; display: flex; align-items: center; gap: 12px; }
 .mode .em { font-size: 26px; width: 34px; text-align: center; }
@@ -119,7 +126,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .swatch { width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--accent); }
 .seg { display: flex; background: var(--panel); border-radius: 11px; padding: 3px; }
-.seg button { padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.seg button { padding: 6px 10px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 @media (max-width: 320px) { .sheet { padding: 20px 14px 16px; } .mode .em { display: none; } }
 .big { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0; }
@@ -169,7 +176,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
     <div class="look">
       <div class="look-row"><span>Tema</span><div class="swatches" id="themes"></div></div>
       <div class="look-row"><span>Pedras</span>
-        <div class="seg" id="gemStyle"><button data-v="acrylic">Acrílico</button><button data-v="vector">Lapidadas</button></div>
+        <div class="seg" id="gemStyle"><button data-v="acrylic">Acrílico</button><button data-v="jelly">Gelatina</button><button data-v="vector">Lapidadas</button></div>
       </div>
     </div>
     <details class="howto">
