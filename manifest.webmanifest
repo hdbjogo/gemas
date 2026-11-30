@@ -1,6 +1,6 @@
 {
-  "name": "Gemas",
-  "short_name": "Gemas",
+  "name": "Gemas do Ik",
+  "short_name": "Gemas do Ik",
   "description": "Junte 3 ou mais pedras iguais. Sequências maiores e cascatas valem mais. Funciona offline.",
   "lang": "pt-BR",
   "start_url": "./",

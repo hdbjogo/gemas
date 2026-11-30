@@ -60,7 +60,7 @@
   function resize() {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width) return;
-    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);  // 2x já fica nítido e alivia celulares mais simples
     W = Math.round(rect.width * dpr);
     canvas.width = canvas.height = W;
     cell = W / N;
@@ -142,7 +142,7 @@
   // ---------- estado ----------
   const SAVE = "gemas-save", BEST = "gemas-best", SOUND = "gemas-sound", LOOK = "gemas-look";
   const TIMED_SECONDS = 90;
-  const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? def; } catch { return def; } };
+  const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? def : v; } catch { return def; } };
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
   let best = Object.assign({ classic: 0, timed: 0 }, load(BEST, {}));
@@ -415,7 +415,7 @@
   }
 
   function drawGem(g, now, extraSc = 1, dx = 0) {
-    const a = g.a ?? 1, sc = (g.sc ?? 1) * extraSc;
+    const a = g.a === undefined ? 1 : g.a, sc = (g.sc === undefined ? 1 : g.sc) * extraSc;
     if (a <= 0 || sc <= 0) return;
     const cx = (g.x + .5 + dx) * cell, cy = (g.y + .5) * cell, R = cell * .4 * sc;
     if (cy < -cell) return;
@@ -673,6 +673,10 @@
     else { selected = [d.r, d.c]; sfx.select(); }
   };
   canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  // Android/iOS só liberam som depois de um toque completo (soltar o dedo), não no pointerdown
+  document.addEventListener("pointerup", () => sfx.unlock(), { passive: true });
+  document.addEventListener("touchend", () => sfx.unlock(), { passive: true });
   canvas.addEventListener("pointercancel", endDrag);
 
   // ---------- sons (sintetizados, sem arquivos) ----------
@@ -805,6 +809,24 @@
     }
   });
   addEventListener("pagehide", save);
+
+  // Tamanho do tabuleiro pelo espaço que realmente sobra na tela. Só CSS não basta: com fonte grande
+  // ou zoom de acessibilidade (comum no Android) o placar cresce e o tabuleiro era cortado nas bordas.
+  const appEl = $(".app");
+  function fitBoard() {
+    const cs = getComputedStyle(appEl);
+    const padH = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    const padV = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    const gap = parseFloat(cs.rowGap) || 12;
+    const others = [".top", ".status", ".bottom"].reduce((s, q) => s + $(q).offsetHeight, 0) + gap * 3;
+    const vh = window.visualViewport ? Math.min(innerHeight, visualViewport.height) : innerHeight;
+    const b = Math.floor(Math.max(150, Math.min(innerWidth - padH, vh - padV - others, 600)));
+    appEl.style.setProperty("--b", `${b}px`);
+  }
+  addEventListener("resize", fitBoard);
+  addEventListener("orientationchange", () => setTimeout(fitBoard, 300));
+  if (window.visualViewport) visualViewport.addEventListener("resize", fitBoard);
+  fitBoard();
 
   // ---------- início ----------
   new ResizeObserver(resize).observe(canvas);

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Gemas</title>
+<title>Gemas do Ik</title>
 <meta name="description" content="Junte 3 ou mais pedras iguais. Sequências maiores e cascatas valem mais. Funciona offline.">
 <meta name="theme-color" content="#140f30">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Gemas">
+<meta name="apple-mobile-web-app-title" content="Gemas do Ik">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -45,12 +45,17 @@ body {
 }
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
 
+/* tamanho do tabuleiro: o app.js mede o espaço real (fonte grande, zoom, barras do navegador) e ajusta --b;
+   estes valores são só o ponto de partida */
 .app {
-  --b: min(calc(100vw - 20px), calc(100dvh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 600px);
+  --b: min(calc(100vw - 20px), calc(100vh - 200px), 600px);
   height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
   padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 12px);
 }
-.row { width: var(--b); min-width: 280px; display: flex; align-items: center; gap: 10px; }
+@supports (height: 100dvh) {
+  .app { --b: min(calc(100vw - 20px), calc(100dvh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 600px); }
+}
+.row { width: var(--b); max-width: 100%; display: flex; align-items: center; gap: 10px; }
 
 .top { justify-content: space-between; }
 .icon { width: 44px; height: 44px; flex: none; border-radius: 14px; background: var(--panel); display: grid; place-items: center; }
@@ -69,26 +74,26 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .status.low .bar i { background: var(--danger); }
 
 .board {
-  width: var(--b); height: var(--b); min-width: 280px; min-height: 280px; border-radius: 16px;
+  width: var(--b); height: var(--b); flex: none; border-radius: 16px;
   background: var(--board-bg); box-shadow: inset 0 0 0 1px var(--line), 0 12px 40px rgba(0, 0, 0, .35);
 }
-.board canvas { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 16px; }
+.board canvas { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 16px; -webkit-touch-callout: none; }
 
 .bottom { justify-content: space-between; color: var(--muted); font-size: 14px; }
 .bottom span { font-variant-numeric: tabular-nums; }
 
 /* telas por cima (menu / fim de jogo) */
 .overlay {
-  position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px;
   background: rgba(8, 6, 22, .72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
 .sheet {
-  width: min(380px, 100%); max-height: 100%; overflow-y: auto; text-align: center; padding: 26px 20px 20px;
+  width: 100%; max-width: 380px; max-height: 100%; overflow-y: auto; overflow-x: hidden; text-align: center; padding: 26px 20px 20px;
   border-radius: 24px; background: linear-gradient(180deg, var(--sheet), var(--sheet-2));
   box-shadow: inset 0 0 0 1px var(--line), 0 20px 60px rgba(0, 0, 0, .5);
 }
 .sheet .logo { width: 76px; height: 76px; border-radius: 20px; display: block; margin: 0 auto 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .4); }
-.sheet h1 { margin: 0 0 4px; font-size: 34px; letter-spacing: .02em; }
+.sheet h1 { margin: 0 0 4px; font-size: 34px; font-size: clamp(24px, 10vw, 34px); letter-spacing: .02em; white-space: nowrap; }
 .sheet h2 { margin: 0 0 6px; font-size: 26px; }
 .sheet .sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
 .sheet .stack { display: flex; flex-direction: column; gap: 10px; }
@@ -109,13 +114,14 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .howto li { margin: 5px 0; }
 .toggle { margin-top: 12px; color: var(--muted); font-size: 14px; display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 10px; }
 .look { margin-top: 14px; background: var(--panel); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
-.look-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; font-weight: 600; }
-.swatches { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+.look-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; font-size: 14px; font-weight: 600; }
+.swatches { display: flex; gap: 7px; flex-wrap: wrap; }
 .swatch { width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--accent); }
 .seg { display: flex; background: var(--panel); border-radius: 11px; padding: 3px; }
 .seg button { padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+@media (max-width: 320px) { .sheet { padding: 20px 14px 16px; } .mode .em { display: none; } }
 .big { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0; }
 .record-new { color: var(--accent); font-weight: 800; margin-bottom: 14px; }
 </style>
@@ -149,7 +155,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 <div class="overlay" id="menu" hidden>
   <div class="sheet">
     <img class="logo" src="icon-192.png" alt="">
-    <h1>Gemas</h1>
+    <h1>Gemas do Ik</h1>
     <p class="sub">Junte 3 ou mais pedras iguais</p>
     <div class="stack">
       <button class="primary" id="btnResume">Continuar</button>
