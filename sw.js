@@ -1,6 +1,6 @@
 // Offline: guarda os arquivos do app. Com internet busca sempre a versão nova (validando no servidor),
 // assim os arquivos nunca ficam misturados entre versões; sem internet usa a cópia guardada.
-const CACHE = "gemas-v8";
+const CACHE = "gemas-v9";
 const FILES = ["./", "index.html", "app.js", "game-core.js", "soft.js", "manifest.webmanifest",
                "icon-192.png", "icon-512.png", "apple-touch-icon.png",
                ...[0, 1, 2, 3, 4, 5, 6].flatMap((i) => [`gems/acrylic-${i}.png`, `gems/jelly-${i}.png`])];

@@ -7,6 +7,7 @@ Jogo de juntar pedras (estilo "combine 3") em web app (PWA): instala no iPhone p
 - Arraste uma pedra (ou toque em duas vizinhas) para trocar e formar 3 ou mais iguais em linha
 - 7 pedras, cada uma com cor **e** formato próprios (quadrado, hexágono, losango, triângulo, círculo, esmeralda, estrela), em três estilos: **acrílico** e **gelatina** (renderizados no Blender; as de gelatina têm **física de gelatina de verdade** — caem pela gravidade, batem, amassam, empurram as vizinhas, balançam com explosões e se ajeitam na casa — e carinhas que piscam, seguem o dedo e mudam de expressão) ou **lapidadas** (desenho vetorial)
 - 7 temas de cor: Noite, Oceano, Floresta, Pôr do sol, Grafite, Claro e Doce (no menu, em "Tema")
+- **Quadros por segundo**: 30, 60 (padrão) ou 120 no menu; 120 só faz diferença em telas de 120 Hz, e 30 economiza bateria
 - Sequências maiores valem mais (3 → 50, 4 → 120, 5 → 250…) e cada cascata multiplica os pontos (x2, x3…)
 - Pedras especiais: **4 em linha** → raio (limpa linha/coluna), **L ou T** → bomba (explode em volta), **5 em linha** → estrela (some com uma cor inteira); trocar duas especiais entre si combina os efeitos
 - Três modos: **Clássico** (níveis, sem limite de jogadas; a partir do nível 6 entra a 7ª cor), **Contra o tempo** (90 s) e **Deusa da Sorte** (as pedras novas tendem a fechar sequências sozinhas, então cascatas e combos se encadeiam com facilidade; sempre 6 cores e dica mais cedo)

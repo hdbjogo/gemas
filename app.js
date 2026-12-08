@@ -50,6 +50,7 @@
     return {
       theme: THEMES.some((t) => t.id === v.theme) ? v.theme : "noite",
       gems: ["vector", "jelly"].includes(v.gems) ? v.gems : "acrylic",
+      fps: [30, 120].includes(v.fps) ? v.fps : 60,
     };
   })();
   let cellA = "", cellB = "";
@@ -843,8 +844,15 @@
     }
   }
 
-  let last = performance.now();
+  // Limite de quadros (30/60/120 por segundo): o navegador chama frame() na taxa da tela
+  // e só desenhamos quando chega a hora do próximo quadro. 120 só passa de 60 em telas de 120 Hz.
+  let last = performance.now(), due = 0;
   function frame(now) {
+    requestAnimationFrame(frame);
+    const step = 1000 / look.fps;
+    if (now < due - 1) return;
+    due += step;
+    if (due <= now) due = now + step;
     const dt = Math.min(.05, (now - last) / 1000);
     last = now;
     runTweens(now);
@@ -898,7 +906,6 @@
     }
     if (state) updateHud(dt);
     if (menuPending && !isBusy()) openMenu();
-    requestAnimationFrame(frame);
   }
 
   // ---------- placar ----------
@@ -1048,6 +1055,7 @@
     cellB = cs.getPropertyValue("--cell-b").trim();
     for (const b of document.querySelectorAll("#themes .swatch")) b.setAttribute("aria-pressed", String(b.dataset.v === look.theme));
     for (const b of document.querySelectorAll("#gemStyle button")) b.setAttribute("aria-pressed", String(b.dataset.v === look.gems));
+    for (const b of document.querySelectorAll("#fpsSel button")) b.setAttribute("aria-pressed", String(+b.dataset.v === look.fps));
     buildSprites();
     if (physWanted() && !phys && grid) physStart();
     else if (!physWanted() && phys) {
@@ -1067,6 +1075,9 @@
   }
   for (const b of document.querySelectorAll("#gemStyle button")) {
     b.addEventListener("click", () => { look.gems = b.dataset.v; store(LOOK, look); applyLook(); sfx.select(); });
+  }
+  for (const b of document.querySelectorAll("#fpsSel button")) {
+    b.addEventListener("click", () => { look.fps = +b.dataset.v; store(LOOK, look); applyLook(); sfx.select(); });
   }
 
   function openMenu() { menuPending = false; updateMenu(); $("#menu").hidden = false; paused = true; drag = null; }
